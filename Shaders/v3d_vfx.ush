@@ -1,0 +1,57 @@
+// Copyright (c) 2026 BxKangKi. SPDX-License-Identifier: MIT
+//
+// Virtual3d (V3D) Unified VFX Shader Helpers, version 1.
+// Mapped to /V3D/v3d_vfx.ush by V3DRuntimeModule.
+// Referenced by /V3DRuntime/VFX/M_V3D_VFX Custom node via Include File Paths:
+//   /V3D/v3d_vfx.ush
+//   Code: return V3D_EvaluateVFXShape(UV, ShapeMode, Softness);
+
+#ifndef V3D_VFX_HLSL_INCLUDED
+#define V3D_VFX_HLSL_INCLUDED
+
+#define V3D_VFX_SHADER_VERSION 1
+
+/**
+ * Evaluates procedural particle alpha masks for M_V3D_VFX.
+ *
+ * @param UV         Transformed particle UV coordinates.
+ * @param ShapeMode  0 = soft radial puff/smoke/fire,
+ *                   1 = sharp flare/spark/muzzle flash,
+ *                   2 = expanding ring/shockwave/ripple,
+ *                   3 = hard disc/droplet/ember.
+ * @param Softness   Falloff sharpness / edge softness (>= 0.15).
+ */
+float V3D_EvaluateVFXShape(float2 UV, float ShapeMode, float Softness)
+{
+    float2 Centered = (UV - 0.5) * 2.0;
+    float Radius = length(Centered);
+    float Soft = max(Softness, 0.15);
+
+    // 0: Soft radial puff / smoke / fire glow
+    if (ShapeMode < 0.5)
+    {
+        return pow(saturate(1.0 - Radius), Soft);
+    }
+
+    // 1: Sharp flare / spark / muzzle flash (core + 4-ray star)
+    if (ShapeMode < 1.5)
+    {
+        float Core = pow(saturate(1.0 - Radius), Soft * 1.1);
+        float2 AbsCoord = abs(Centered);
+        float Rays = pow(saturate(1.0 - min(AbsCoord.x, AbsCoord.y) * 3.5), Soft * 1.6) * saturate(1.0 - Radius);
+        return saturate(Core + Rays * 0.75);
+    }
+
+    // 2: Expanding ring / shockwave / water ripple
+    if (ShapeMode < 2.5)
+    {
+        float Dist = (Radius - 0.72) * (Soft * 4.0 + 2.0);
+        return exp(-(Dist * Dist)) * saturate((1.0 - Radius) * 8.0);
+    }
+
+    // 3: Hard disc / droplet / ember
+    float Edge = clamp(0.25 / Soft, 0.01, 0.45);
+    return 1.0 - smoothstep(1.0 - Edge, 1.0, Radius);
+}
+
+#endif // V3D_VFX_HLSL_INCLUDED
